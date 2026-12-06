@@ -1,11 +1,5 @@
 //! Translation strings and the persisted language preference.
 
-use std::fs;
-use std::path::PathBuf;
-
-const CONFIG_DIR: &str = "collage-editor";
-const CONFIG_FILE: &str = "settings.conf";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Language {
     #[default]
@@ -30,31 +24,14 @@ impl Language {
     }
 
     pub fn load() -> Self {
-        let Some(path) = config_path() else {
-            return Self::English;
-        };
-
-        let Ok(contents) = fs::read_to_string(path) else {
-            return Self::English;
-        };
-
-        contents
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("language="))
-            .find_map(Self::from_code)
+        crate::settings::get(crate::settings::LANGUAGE)
+            .as_deref()
+            .and_then(Self::from_code)
             .unwrap_or(Self::English)
     }
 
     pub fn save(self) {
-        let Some(path) = config_path() else {
-            return;
-        };
-
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-
-        let _ = fs::write(path, format!("language={}\n", self.code()));
+        crate::settings::set(crate::settings::LANGUAGE, self.code());
     }
 
     pub fn title(self) -> &'static str {
@@ -63,8 +40,8 @@ impl Language {
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Self::English => "Drop photos, arrange them across A4 pages, and export.",
-            Self::Swedish => "Släpp bilder, arrangera dem på A4-sidor och exportera.",
+            Self::English => "Arrange a shoot on A4 pages and send it to your customer",
+            Self::Swedish => "Arrangera fotograferingen på A4-sidor och skicka till kunden",
         }
     }
 
@@ -184,8 +161,8 @@ impl Language {
 
     pub fn export_all_pages(self) -> &'static str {
         match self {
-            Self::English => "Export all pages",
-            Self::Swedish => "Exportera alla sidor",
+            Self::English => "Export pages",
+            Self::Swedish => "Exportera sidor",
         }
     }
 
@@ -338,13 +315,135 @@ impl Language {
 
     pub fn html_title(self) -> &'static str {
         match self {
-            Self::English => "Collage",
-            Self::Swedish => "Kollage",
+            Self::English => "Gallery",
+            Self::Swedish => "Galleri",
         }
     }
 
-    pub fn html_presentation(self) -> &'static str {
-        "Presentation"
+    pub fn photographed_by(self, name: &str) -> String {
+        match self {
+            Self::English => format!("Photographs by {name}"),
+            Self::Swedish => format!("Foto: {name}"),
+        }
+    }
+
+    pub fn presentation_folder(self) -> &'static str {
+        match self {
+            Self::English => "presentation",
+            Self::Swedish => "presentation",
+        }
+    }
+
+    pub fn gallery_label(self) -> &'static str {
+        match self {
+            Self::English => "Gallery",
+            Self::Swedish => "Galleri",
+        }
+    }
+
+    pub fn gallery_title_placeholder(self) -> &'static str {
+        match self {
+            Self::English => "Title, e.g. Anna & Erik",
+            Self::Swedish => "Titel, t.ex. Anna & Erik",
+        }
+    }
+
+    pub fn photographer_placeholder(self) -> &'static str {
+        match self {
+            Self::English => "Photographer or studio",
+            Self::Swedish => "Fotograf eller studio",
+        }
+    }
+
+    pub fn gallery_hint(self) -> &'static str {
+        match self {
+            Self::English => "Shown at the top of the customer's HTML gallery. The photographer name is remembered.",
+            Self::Swedish => "Visas överst i kundens HTML-galleri. Fotografens namn sparas till nästa gång.",
+        }
+    }
+
+    pub fn undo(self) -> String {
+        match self {
+            Self::English => format!("Undo ({MOD}Z)"),
+            Self::Swedish => format!("Ångra ({MOD}Z)"),
+        }
+    }
+
+    pub fn redo(self) -> String {
+        match self {
+            Self::English => format!("Redo ({MOD}{SHIFT}Z)"),
+            Self::Swedish => format!("Gör om ({MOD}{SHIFT}Z)"),
+        }
+    }
+
+    pub fn remove_photo(self) -> String {
+        match self {
+            Self::English => format!("Remove photo ({DELETE_KEY})"),
+            Self::Swedish => format!("Ta bort bild ({DELETE_KEY})"),
+        }
+    }
+
+    pub fn bring_to_front(self) -> &'static str {
+        match self {
+            Self::English => "Bring to front",
+            Self::Swedish => "Lägg överst",
+        }
+    }
+
+    pub fn send_to_back(self) -> &'static str {
+        match self {
+            Self::English => "Send to back",
+            Self::Swedish => "Lägg underst",
+        }
+    }
+
+    pub fn move_page_left(self) -> &'static str {
+        match self {
+            Self::English => "Move page left",
+            Self::Swedish => "Flytta sidan åt vänster",
+        }
+    }
+
+    pub fn move_page_right(self) -> &'static str {
+        match self {
+            Self::English => "Move page right",
+            Self::Swedish => "Flytta sidan åt höger",
+        }
+    }
+
+    pub fn swap_hint(self) -> String {
+        match self {
+            Self::English => format!("Release to swap · {ALT} places on top"),
+            Self::Swedish => format!("Släpp för att byta · {ALT} lägger ovanpå"),
+        }
+    }
+
+    pub fn move_hint(self) -> &'static str {
+        match self {
+            Self::English => "Drop on a photo to swap places",
+            Self::Swedish => "Släpp på en bild för att byta plats",
+        }
+    }
+
+    pub fn selection_hint(self) -> &'static str {
+        match self {
+            Self::English => "Arrow keys nudge · Shift for bigger steps",
+            Self::Swedish => "Piltangenter flyttar · Shift för större steg",
+        }
+    }
+
+    pub fn drop_to_add(self, page: usize) -> String {
+        match self {
+            Self::English => format!("Drop to add the photos to page {page}"),
+            Self::Swedish => format!("Släpp för att lägga till bilderna på sida {page}"),
+        }
+    }
+
+    pub fn empty_workspace_hint(self) -> &'static str {
+        match self {
+            Self::English => "or click Add photos",
+            Self::Swedish => "eller klicka på Lägg till bilder",
+        }
     }
 
     pub fn photo_alt(self, number: usize) -> String {
@@ -370,6 +469,25 @@ impl Language {
     }
 }
 
+/// Shortcut labels follow the platform the app runs on; the photographer uses
+/// a Mac, where Command, Shift and Option are shown as symbols.
+#[cfg(target_os = "macos")]
+const MOD: &str = "⌘";
+#[cfg(not(target_os = "macos"))]
+const MOD: &str = "Ctrl+";
+#[cfg(target_os = "macos")]
+const SHIFT: &str = "⇧";
+#[cfg(not(target_os = "macos"))]
+const SHIFT: &str = "Shift+";
+#[cfg(target_os = "macos")]
+const ALT: &str = "Option";
+#[cfg(not(target_os = "macos"))]
+const ALT: &str = "Alt";
+#[cfg(target_os = "macos")]
+const DELETE_KEY: &str = "⌫";
+#[cfg(not(target_os = "macos"))]
+const DELETE_KEY: &str = "Delete";
+
 fn plural_en(count: usize) -> &'static str {
     if count == 1 {
         ""
@@ -383,33 +501,6 @@ fn plural_sv(count: usize) -> &'static str {
         ""
     } else {
         "er"
-    }
-}
-
-fn config_path() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    {
-        std::env::var_os("APPDATA")
-            .map(|base| PathBuf::from(base).join(CONFIG_DIR).join(CONFIG_FILE))
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        std::env::var_os("HOME").map(|base| {
-            PathBuf::from(base)
-                .join("Library")
-                .join("Application Support")
-                .join(CONFIG_DIR)
-                .join(CONFIG_FILE)
-        })
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|base| PathBuf::from(base).join(".config")))
-            .map(|base| base.join(CONFIG_DIR).join(CONFIG_FILE))
     }
 }
 

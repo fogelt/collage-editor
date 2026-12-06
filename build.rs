@@ -10,8 +10,22 @@ fn main() {
         resource.set("ProductName", "Collage Editor");
         resource.set("FileDescription", "Collage editor for arranging photos");
 
-        if let Err(error) = resource.compile() {
-            println!("cargo:warning=Could not embed the Windows icon: {error}");
+        match resource.compile() {
+            // The GNU linker drops archive members nothing refers to, and the
+            // resource library is only ever referenced by the loader, so link
+            // the compiled resource object directly on GNU toolchains.
+            Ok(()) if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") => {
+                if let Ok(out_dir) = std::env::var("OUT_DIR") {
+                    let object = std::path::Path::new(&out_dir).join("resource.o");
+                    if object.exists() {
+                        println!("cargo:rustc-link-arg-bins={}", object.display());
+                    }
+                }
+            }
+            Ok(()) => {}
+            Err(error) => {
+                println!("cargo:warning=Could not embed the Windows icon: {error}");
+            }
         }
     }
 }

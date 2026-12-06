@@ -3,43 +3,18 @@
 use std::cell::Cell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::LazyLock;
 
 use iced::widget::canvas::{
     self, Frame, Geometry, Image, Path, Program, Stroke, Text as CanvasText,
 };
-use iced::widget::image::{FilterMethod, Handle as ImageHandle};
+use iced::widget::image::FilterMethod;
 use iced::{alignment, mouse, Alignment, Color, Point, Rectangle, Size};
 
 use crate::collage::{self, CollageImage, Corner, CANVAS_H, CANVAS_W};
-use crate::Message;
+use crate::{Message, EMERALD, STONE_200, STONE_400, STONE_900};
 
 const HANDLE_SIZE: f32 = 9.0;
 const HANDLE_HIT_RADIUS: f32 = 10.0;
-
-/// The custom pointer is drawn by the canvas itself, so it looks the same on
-/// every machine and can be bigger and softer than the system hand.
-const CURSOR_SIZE: f32 = 32.0;
-/// Hotspots are fractions of the cursor images, placed on the fingertip that
-/// should sit exactly under the pointer in each pose. The PNGs are Kenney's
-/// CC0 `hand_thin_open` / `hand_thin_closed` cursors.
-const GRAB_HOTSPOT: (f32, f32) = (0.469, 0.078);
-const GRABBING_HOTSPOT: (f32, f32) = (0.469, 0.188);
-
-static GRAB_CURSOR: LazyLock<ImageHandle> =
-    LazyLock::new(|| cursor_handle(include_bytes!("../assets/cursors/grab.png")));
-
-static GRABBING_CURSOR: LazyLock<ImageHandle> =
-    LazyLock::new(|| cursor_handle(include_bytes!("../assets/cursors/grabbing.png")));
-
-fn cursor_handle(bytes: &[u8]) -> ImageHandle {
-    let image = image::load_from_memory(bytes)
-        .expect("the embedded cursor image must be a valid PNG")
-        .to_rgba8();
-    let (width, height) = image.dimensions();
-
-    ImageHandle::from_rgba(width, height, image.into_raw())
-}
 
 pub struct CollageCanvas<'a> {
     pub page: usize,
@@ -51,8 +26,12 @@ pub struct CollageCanvas<'a> {
     /// The floating photo, drawn on top of this page while the pointer is
     /// over it. It is inserted into a page only when the drag ends.
     pub floating: Option<&'a CollageImage>,
+    /// The photo on this page that the floating photo would swap with if
+    /// released now.
+    pub swap_target: Option<usize>,
     pub resizing: Option<Corner>,
     pub empty_hint: &'a str,
+    pub empty_detail: &'a str,
 }
 
 /// Static page geometry is cached per canvas. Pointer movement only redraws
@@ -125,15 +104,8 @@ impl Program<Message> for CollageCanvas<'_> {
                         pointer: point,
                     }))
                 } else {
-                    // Redraw on every move so the custom hand follows the
-                    // pointer and disappears as soon as it leaves a photo.
-                    cursor
-                        .position_in(bounds)
-                        .map(|_| canvas::Action::request_redraw())
+                    None
                 }
-            }
-            canvas::Event::Mouse(mouse::Event::CursorLeft) => {
-                Some(canvas::Action::request_redraw())
             }
             _ => None,
         }
@@ -145,7 +117,7 @@ impl Program<Message> for CollageCanvas<'_> {
         renderer: &iced::Renderer,
         _theme: &iced::Theme,
         bounds: Rectangle,
-        cursor: mouse::Cursor,
+        _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let board = board_rect(bounds);
         let fingerprint = self.fingerprint(bounds);
@@ -167,18 +139,48 @@ impl Program<Message> for CollageCanvas<'_> {
         // The floating photo is drawn in the cheap overlay layer instead of
         // being inserted into a page. That keeps every page's cached layout
         // untouched while the pointer travels across page boundaries.
+        // Outline the photo that would trade places with the dragged one.
+        if let Some(image) = self.swap_target.and_then(|index| self.images.get(index)) {
+            has_overlay = true;
+            let rect = image_rect(image, board);
+            overlay.fill_rectangle(
+                Point::new(rect.x, rect.y),
+                rect.size(),
+                Color { a: 0.28, ..EMERALD },
+            );
+            overlay.stroke_rectangle(
+                Point::new(rect.x + 2.0, rect.y + 2.0),
+                Size::new((rect.width - 4.0).max(0.0), (rect.height - 4.0).max(0.0)),
+                Stroke::default().with_color(EMERALD).with_width(4.0),
+            );
+        }
+
         if let Some(image) = self.floating {
             has_overlay = true;
             let tile = image_rect(image, board);
             let draw_rect = contain_rect(tile, image.aspect);
-            overlay.draw_image(draw_rect, Image::new(image.handle.clone()));
+            let mut floating = Image::new(image.handle.clone());
+            floating.filter_method = FilterMethod::Linear;
+            // See-through while over a swap target, so the target stays
+            // visible underneath.
+            floating.opacity = if self.swap_target.is_some() {
+                0.6
+            } else {
+                0.92
+            };
+            overlay.draw_image(draw_rect, floating);
+            overlay.stroke_rectangle(
+                Point::new(draw_rect.x, draw_rect.y),
+                draw_rect.size(),
+                Stroke::default().with_color(Color::WHITE).with_width(1.0),
+            );
         }
 
         if let Some(index) = self.selected {
             if let Some(image) = self.images.get(index) {
                 has_overlay = true;
                 let rect = image_rect(image, board);
-                let accent = Color::from_rgb8(96, 130, 255);
+                let accent = STONE_900;
 
                 overlay.stroke_rectangle(
                     Point::new(rect.x, rect.y),
@@ -204,45 +206,6 @@ impl Program<Message> for CollageCanvas<'_> {
             }
         }
 
-        // Draw the custom hand last so it stays above every photo. The native
-        // cursor is hidden whenever this is visible.
-        if self.resizing.is_none() {
-            if let Some(position) = cursor.position_in(bounds) {
-                let grabbing = self.dragging;
-                let over_image = if grabbing {
-                    true
-                } else {
-                    let point = normalize(position, board);
-                    self.handle_at(position, board).is_none()
-                        && collage::hit_test(self.images, point.x, point.y).is_some()
-                };
-
-                if over_image {
-                    has_overlay = true;
-                    let handle = if grabbing {
-                        (*GRABBING_CURSOR).clone()
-                    } else {
-                        (*GRAB_CURSOR).clone()
-                    };
-                    let hotspot = if grabbing {
-                        GRABBING_HOTSPOT
-                    } else {
-                        GRAB_HOTSPOT
-                    };
-                    let origin = Point::new(
-                        position.x - CURSOR_SIZE * hotspot.0,
-                        position.y - CURSOR_SIZE * hotspot.1,
-                    );
-                    let mut image = Image::new(handle);
-                    image.filter_method = FilterMethod::Linear;
-                    overlay.draw_image(
-                        Rectangle::new(origin, Size::new(CURSOR_SIZE, CURSOR_SIZE)),
-                        image,
-                    );
-                }
-            }
-        }
-
         if has_overlay {
             vec![base, overlay.into_geometry()]
         } else {
@@ -256,6 +219,8 @@ impl Program<Message> for CollageCanvas<'_> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
+        // The system's own hand cursors: open over a photo, closed while
+        // dragging (on macOS these are the native open and closed hands).
         if let Some(corner) = self.resizing {
             return resize_cursor(corner);
         }
@@ -267,7 +232,7 @@ impl Program<Message> for CollageCanvas<'_> {
         let board = board_rect(bounds);
 
         if self.dragging {
-            return mouse::Interaction::Hidden;
+            return mouse::Interaction::Grabbing;
         }
 
         if let Some(corner) = self.handle_at(position, board) {
@@ -277,7 +242,7 @@ impl Program<Message> for CollageCanvas<'_> {
         let point = normalize(position, board);
 
         if collage::hit_test(self.images, point.x, point.y).is_some() {
-            mouse::Interaction::Hidden
+            mouse::Interaction::Grab
         } else {
             mouse::Interaction::default()
         }
@@ -286,23 +251,42 @@ impl Program<Message> for CollageCanvas<'_> {
 
 impl CollageCanvas<'_> {
     fn draw_layout(&self, frame: &mut Frame<iced::Renderer>, board: Rectangle) {
-        // Soft board shadow.
-        frame.fill_rectangle(
-            Point::new(board.x + 6.0, board.y + 8.0),
-            board.size(),
-            Color::from_rgba8(0, 0, 0, 0.35),
+        // A sheet of paper: square corners, a hairline edge and the faintest
+        // shadow, like the cards on the photographer's website.
+        for (offset, alpha) in [(3.0, 0.025), (1.5, 0.035)] {
+            frame.fill_rectangle(
+                Point::new(board.x, board.y + offset),
+                board.size(),
+                Color::from_rgba8(28, 25, 23, alpha),
+            );
+        }
+
+        frame.fill_rectangle(Point::new(board.x, board.y), board.size(), Color::WHITE);
+        frame.stroke_rectangle(
+            Point::new(board.x + 0.5, board.y + 0.5),
+            Size::new(board.width - 1.0, board.height - 1.0),
+            Stroke::default().with_color(STONE_200).with_width(1.0),
         );
 
-        let board_path =
-            Path::rounded_rectangle(Point::new(board.x, board.y), board.size(), 12.0.into());
-        frame.fill(&board_path, Color::WHITE);
-
         if self.images.is_empty() && !self.empty_hint.is_empty() {
+            let center = board.center();
+            let size = (board.width / 26.0).clamp(10.0, 15.0);
+
             frame.fill_text(CanvasText {
-                content: self.empty_hint.to_owned(),
-                position: board.center(),
-                color: Color::from_rgb8(132, 143, 166),
-                size: 14.0.into(),
+                content: self.empty_hint.to_uppercase(),
+                position: Point::new(center.x, center.y - size * 0.8),
+                color: STONE_900,
+                size: size.into(),
+                font: crate::BOLD,
+                align_x: Alignment::Center.into(),
+                align_y: alignment::Vertical::Center,
+                ..CanvasText::default()
+            });
+            frame.fill_text(CanvasText {
+                content: self.empty_detail.to_owned(),
+                position: Point::new(center.x, center.y + size * 0.9),
+                color: STONE_400,
+                size: (size * 0.85).into(),
                 align_x: Alignment::Center.into(),
                 align_y: alignment::Vertical::Center,
                 ..CanvasText::default()
@@ -325,6 +309,7 @@ impl CollageCanvas<'_> {
         bounds.width.to_bits().hash(&mut hasher);
         bounds.height.to_bits().hash(&mut hasher);
         self.empty_hint.hash(&mut hasher);
+        self.empty_detail.hash(&mut hasher);
         self.images.len().hash(&mut hasher);
 
         for image in self.images {
@@ -454,17 +439,5 @@ mod tests {
         assert!(board.x + board.width <= bounds.width);
         assert!(board.y + board.height <= bounds.height);
         assert!(board.width > 0.0 && board.height > 0.0);
-    }
-
-    #[test]
-    fn embedded_cursor_assets_decode() {
-        for bytes in [
-            include_bytes!("../assets/cursors/grab.png").as_slice(),
-            include_bytes!("../assets/cursors/grabbing.png").as_slice(),
-        ] {
-            let image = image::load_from_memory(bytes).expect("cursor PNG must decode");
-            assert!(image.width() >= 64);
-            assert_eq!(image.width(), image.height());
-        }
     }
 }

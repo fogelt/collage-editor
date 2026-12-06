@@ -1,65 +1,96 @@
 #!/usr/bin/env python3
-"""Generate the small English and Swedish flag images used by the language switch."""
+"""Generate the English and Swedish flag images used by the language switch.
+
+The flags are drawn with their official geometry (the Union Jack's offset red
+diagonals, the Nordic cross of the Swedish flag) on a 3:2 canvas, supersampled
+and downscaled once so the edges stay crisp. They are exported at twice their
+on-screen size (21 x 14 logical pixels) so they are sharp on Retina displays.
+
+Usage:
+    py tools/make_flags.py
+"""
+
+from __future__ import annotations
 
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-SCALE = 8
-WIDTH = 48
-HEIGHT = 32
-CANVAS = (WIDTH * SCALE, HEIGHT * SCALE)
+WIDTH = 42
+HEIGHT = 28
+SCALE = 16
+W = WIDTH * SCALE
+H = HEIGHT * SCALE
 
 UK_BLUE = (1, 33, 105, 255)
-UK_WHITE = (255, 255, 255, 255)
 UK_RED = (200, 16, 46, 255)
+WHITE = (255, 255, 255, 255)
 SE_BLUE = (0, 106, 167, 255)
-SE_YELLOW = (254, 204, 0, 255)
+SE_YELLOW = (254, 204, 2, 255)
+
+
+def band(draw: ImageDraw.ImageDraw, start, end, offset: float, width: float, fill) -> None:
+    """Draws a straight band from `start` to `end`, shifted sideways by
+    `offset` (positive is counter-clockwise of the direction of travel)."""
+    (x0, y0), (x1, y1) = start, end
+    dx, dy = x1 - x0, y1 - y0
+    length = (dx * dx + dy * dy) ** 0.5
+    # Counter-clockwise normal in screen coordinates (y points down).
+    nx, ny = dy / length, -dx / length
+    a = offset - width / 2
+    b = offset + width / 2
+    draw.polygon(
+        [
+            (x0 + nx * a, y0 + ny * a),
+            (x1 + nx * a, y1 + ny * a),
+            (x1 + nx * b, y1 + ny * b),
+            (x0 + nx * b, y0 + ny * b),
+        ],
+        fill=fill,
+    )
 
 
 def draw_uk() -> Image.Image:
-    w, h = CANVAS
-    image = Image.new("RGBA", CANVAS, UK_BLUE)
+    # The Union Jack is specified on a 60 x 30 grid; one unit is H / 30 here
+    # (the flag is shown at 3:2, like most UI flag icons).
+    unit = H / 30
+    image = Image.new("RGBA", (W, H), UK_BLUE)
     draw = ImageDraw.Draw(image)
+    centre = (W / 2, H / 2)
+    corners = [(0, 0), (W, 0), (W, H), (0, H)]
 
-    # St Patrick / Union Jack diagonals.
-    draw.line((0, 0, w, h), fill=UK_WHITE, width=round(h * 0.22))
-    draw.line((w, 0, 0, h), fill=UK_WHITE, width=round(h * 0.22))
-    draw.line((0, 0, w, h), fill=UK_RED, width=round(h * 0.09))
-    draw.line((w, 0, 0, h), fill=UK_RED, width=round(h * 0.09))
+    # White saltire, 6 units wide.
+    for corner in corners:
+        band(draw, centre, corner, 0, 6 * unit, WHITE)
 
-    # White and red crosses.
-    white_v = round(w * 0.20)
-    white_h = round(h * 0.30)
-    red_v = round(w * 0.12)
-    red_h = round(h * 0.18)
-    draw.rectangle((w // 2 - white_v, 0, w // 2 + white_v, h), fill=UK_WHITE)
-    draw.rectangle((0, h // 2 - white_h, w, h // 2 + white_h), fill=UK_WHITE)
-    draw.rectangle((w // 2 - red_v, 0, w // 2 + red_v, h), fill=UK_RED)
-    draw.rectangle((0, h // 2 - red_h, w, h // 2 + red_h), fill=UK_RED)
+    # Red saltire, 2 units wide, counterchanged: in every quadrant it sits on
+    # the counter-clockwise side of the white band, leaving a 1-unit white
+    # edge on that side and 3 units on the other. Each half is clipped to its
+    # quadrant so the offset halves meet correctly at the centre.
+    for corner in corners:
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        band(ImageDraw.Draw(layer), centre, corner, -1 * unit, 2 * unit, UK_RED)
+        mask = Image.new("L", (W, H), 0)
+        qx = 0 if corner[0] == 0 else W / 2
+        qy = 0 if corner[1] == 0 else H / 2
+        ImageDraw.Draw(mask).rectangle((qx, qy, qx + W / 2, qy + H / 2), fill=255)
+        image.paste(layer, (0, 0), Image.composite(layer.getchannel("A"), mask, mask))
+
+    # St George's cross: 10 units of white with 6 units of red on top.
+    draw = ImageDraw.Draw(image)
+    for width, fill in ((10 * unit, WHITE), (6 * unit, UK_RED)):
+        draw.rectangle((W / 2 - width / 2, 0, W / 2 + width / 2, H), fill=fill)
+        draw.rectangle((0, H / 2 - width / 2, W, H / 2 + width / 2), fill=fill)
 
     return image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
 
 
 def draw_sweden() -> Image.Image:
-    w, h = CANVAS
-    image = Image.new("RGBA", CANVAS, SE_BLUE)
+    # Official proportions: 5 + 2 + 9 across and 4 + 2 + 4 down.
+    image = Image.new("RGBA", (W, H), SE_BLUE)
     draw = ImageDraw.Draw(image)
-
-    vertical_x = round(w * 0.30)
-    vertical_w = round(w * 0.12)
-    horizontal_y = round(h * 0.50)
-    horizontal_h = round(h * 0.18)
-
-    draw.rectangle(
-        (vertical_x - vertical_w // 2, 0, vertical_x + vertical_w // 2, h),
-        fill=SE_YELLOW,
-    )
-    draw.rectangle(
-        (0, horizontal_y - horizontal_h // 2, w, horizontal_y + horizontal_h // 2),
-        fill=SE_YELLOW,
-    )
-
+    draw.rectangle((W * 5 / 16, 0, W * 7 / 16, H), fill=SE_YELLOW)
+    draw.rectangle((0, H * 4 / 10, W, H * 6 / 10), fill=SE_YELLOW)
     return image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
 
 

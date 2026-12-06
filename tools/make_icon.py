@@ -1,9 +1,13 @@
 ﻿#!/usr/bin/env python3
 """Draw the Collage Editor app icon and export PNG/ICO sizes.
 
-The icon is a small collage board with three photo tiles on a deep navy-to-indigo
-gradient and an "add photos" badge. It is rendered at 4x and downsampled with
-Lanczos so the edges stay crisp at tray and taskbar sizes.
+A minimal near-black rounded square (macOS app-icon proportions, so it sits
+correctly in the Dock) with a thin white line glyph: three photo frames in a
+masonry arrangement, one of them holding a small landscape. The style matches
+the stone/black tiles of the photographer's website.
+
+It is rendered at 4x and downsampled with Lanczos so the strokes stay crisp at
+taskbar and tray sizes.
 
 Usage:
     py tools/make_icon.py
@@ -20,227 +24,91 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-# Render at 4x, then downsample once at the end.
 SCALE = 4
 SIZE = 1024
 CANVAS = SIZE * SCALE
 
-NAVY = (10, 14, 24, 255)
-INDIGO = (43, 58, 143, 255)
-ACCENT = (96, 130, 255, 255)
-CARD = (247, 249, 255, 255)
+# Tailwind stone-900 and white, as used on the website.
+INK = (28, 25, 23, 255)
 WHITE = (255, 255, 255, 255)
 
-
-def mix(a: tuple[int, int, int, int], b: tuple[int, int, int, int], t: float):
-    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
-
-
-def vertical_gradient(width: int, height: int, top, bottom) -> Image.Image:
-    strip = Image.new("RGBA", (1, height))
-    pixels = strip.load()
-    for y in range(height):
-        pixels[0, y] = mix(top, bottom, y / max(height - 1, 1))
-    return strip.resize((width, height), Image.Resampling.BILINEAR)
+# Apple's icon grid: an 824 px rounded square centred on a 1024 px canvas.
+TILE = 824 / 1024
+TILE_RADIUS = 0.225  # fraction of the tile edge
 
 
-def rounded_mask(width: int, height: int, radius: int) -> Image.Image:
-    mask = Image.new("L", (width, height), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        (0, 0, width - 1, height - 1), radius=radius, fill=255
-    )
-    return mask
-
-
-def draw_photo_tile(
-    width: int,
-    height: int,
-    sky_top,
-    sky_bottom,
-    sun,
-    mountain_back,
-    mountain_front,
-) -> Image.Image:
-    tile = vertical_gradient(width, height, sky_top, sky_bottom)
-    draw = ImageDraw.Draw(tile)
-
-    sun_r = min(width, height) * 0.13
-    sun_cx = width * 0.72
-    sun_cy = height * 0.26
-    draw.ellipse(
-        (sun_cx - sun_r, sun_cy - sun_r, sun_cx + sun_r, sun_cy + sun_r),
-        fill=sun,
-    )
-
-    draw.polygon(
-        [
-            (0, height * 0.78),
-            (width * 0.27, height * 0.42),
-            (width * 0.47, height * 0.66),
-            (width * 0.63, height * 0.38),
-            (width, height * 0.76),
-            (width, height),
-            (0, height),
-        ],
-        fill=mountain_back,
-    )
-    draw.polygon(
-        [
-            (0, height * 0.9),
-            (width * 0.36, height * 0.57),
-            (width * 0.58, height * 0.78),
-            (width * 0.8, height * 0.54),
-            (width, height * 0.88),
-            (width, height),
-            (0, height),
-        ],
-        fill=mountain_front,
-    )
-
-    return tile
+def px(value: float) -> int:
+    """Converts a fraction of the canvas into pixels at render scale."""
+    return round(value * CANVAS)
 
 
 def draw_icon() -> Image.Image:
-    background = vertical_gradient(CANVAS, CANVAS, NAVY, INDIGO)
-    mask = rounded_mask(CANVAS, CANVAS, radius=round(CANVAS * 0.225))
     icon = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    icon.paste(background, (0, 0), mask)
 
-    # Soft glow behind the board.
-    glow = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    glow_draw = ImageDraw.Draw(glow)
-    glow_draw.ellipse(
-        (CANVAS * 0.12, CANVAS * 0.1, CANVAS * 0.9, CANVAS * 0.92),
-        fill=(96, 130, 255, 110),
-    )
-    glow = glow.filter(ImageFilter.GaussianBlur(CANVAS * 0.09))
-    icon = Image.alpha_composite(icon, glow)
+    inset = (1 - TILE) / 2
+    tile_box = (px(inset), px(inset), px(1 - inset), px(1 - inset))
 
-    board_box = (
-        round(CANVAS * 0.185),
-        round(CANVAS * 0.16),
-        round(CANVAS * 0.815),
-        round(CANVAS * 0.78),
-    )
-    board_radius = round(CANVAS * 0.052)
-
-    # Drop shadow under the board.
+    # The faintest contact shadow keeps the tile from looking pasted on in the
+    # Dock without adding visual weight.
     shadow = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    shadow_draw = ImageDraw.Draw(shadow)
-    shadow_draw.rounded_rectangle(
-        (
-            board_box[0] + CANVAS * 0.015,
-            board_box[1] + CANVAS * 0.025,
-            board_box[2] + CANVAS * 0.015,
-            board_box[3] + CANVAS * 0.025,
-        ),
-        radius=board_radius,
-        fill=(0, 0, 0, 150),
+    ImageDraw.Draw(shadow).rounded_rectangle(
+        (tile_box[0], tile_box[1] + px(0.008), tile_box[2], tile_box[3] + px(0.008)),
+        radius=px(TILE * TILE_RADIUS),
+        fill=(0, 0, 0, 70),
     )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(CANVAS * 0.025))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(px(0.012)))
     icon = Image.alpha_composite(icon, shadow)
 
-    # White collage board.
-    board = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    ImageDraw.Draw(board).rounded_rectangle(
-        board_box, radius=board_radius, fill=CARD
-    )
-    icon = Image.alpha_composite(icon, board)
+    draw = ImageDraw.Draw(icon)
+    draw.rounded_rectangle(tile_box, radius=px(TILE * TILE_RADIUS), fill=INK)
 
-    inset = round(CANVAS * 0.038)
-    gap = round(CANVAS * 0.026)
-    left = board_box[0] + inset
-    top = board_box[1] + inset
-    right = board_box[2] - inset
-    bottom = board_box[3] - inset
+    # Line glyph, drawn on a 24-unit grid like a lucide icon so the stroke
+    # weight matches the icons on the website.
+    glyph = 0.44  # glyph edge as a fraction of the canvas
+    origin = (1 - glyph) / 2
+    unit = glyph / 24
+    stroke = px(unit * 1.25)
+    corner = px(unit * 1.8)
 
-    inner_width = right - left
-    inner_height = bottom - top
-    tall_width = round(inner_width * 0.54)
-    side_width = inner_width - tall_width - gap
-    half_height = (inner_height - gap) // 2
-    tile_radius = round(CANVAS * 0.026)
+    def box(x0: float, y0: float, x1: float, y1: float) -> tuple[int, int, int, int]:
+        return (
+            px(origin + x0 * unit),
+            px(origin + y0 * unit),
+            px(origin + x1 * unit),
+            px(origin + y1 * unit),
+        )
 
-    tiles = [
-        (
-            (left, top, left + tall_width, bottom),
-            (
-                (255, 170, 92, 255),
-                (255, 231, 184, 255),
-                (255, 214, 92, 255),
-                (112, 62, 80, 255),
-                (66, 45, 82, 255),
-            ),
-        ),
-        (
-            (left + tall_width + gap, top, right, top + half_height),
-            (
-                (104, 180, 255, 255),
-                (218, 239, 255, 255),
-                (255, 214, 82, 255),
-                (36, 94, 136, 255),
-                (68, 142, 178, 255),
-            ),
-        ),
-        (
-            (left + tall_width + gap, top + half_height + gap, right, bottom),
-            (
-                (132, 218, 196, 255),
-                (229, 247, 220, 255),
-                (255, 226, 116, 255),
-                (36, 110, 82, 255),
-                (66, 158, 110, 255),
-            ),
-        ),
-    ]
+    # Masonry: one tall portrait frame on the left, two landscape frames on
+    # the right.
+    frames = [box(1, 1, 12.5, 23), box(15, 1, 23, 10.5), box(15, 13.5, 23, 23)]
+    for frame in frames:
+        draw.rounded_rectangle(frame, radius=corner, outline=WHITE, width=stroke)
 
-    for box, palette in tiles:
-        width = box[2] - box[0]
-        height = box[3] - box[1]
-        tile = draw_photo_tile(width, height, *palette)
-        tile_mask = rounded_mask(width, height, radius=tile_radius)
-        layer = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-        layer.paste(tile, (box[0], box[1]), tile_mask)
-        icon = Image.alpha_composite(icon, layer)
+    # A small landscape inside the tall frame so the glyph reads as photos.
+    # It is drawn on its own layer and clipped to the frame's interior so the
+    # ridge never pokes outside the frame.
+    def point(x: float, y: float) -> tuple[int, int]:
+        return (px(origin + x * unit), px(origin + y * unit))
 
-    # Add-photos badge in the bottom-right corner.
-    badge_r = CANVAS * 0.125
-    badge_cx = board_box[2] - CANVAS * 0.01
-    badge_cy = board_box[3] - CANVAS * 0.005
-    badge = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    badge_draw = ImageDraw.Draw(badge)
-    badge_draw.ellipse(
-        (
-            badge_cx - badge_r,
-            badge_cy - badge_r,
-            badge_cx + badge_r,
-            badge_cy + badge_r,
-        ),
-        fill=ACCENT,
-        outline=WHITE,
-        width=round(CANVAS * 0.012),
-    )
-
-    plus_width = round(CANVAS * 0.024)
-    plus_length = badge_r * 0.95
-    badge_draw.line(
-        [
-            (badge_cx - plus_length / 2, badge_cy),
-            (badge_cx + plus_length / 2, badge_cy),
-        ],
+    scene = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    scene_draw = ImageDraw.Draw(scene)
+    scene_draw.ellipse(box(7.4, 4.8, 9.6, 7.0), outline=WHITE, width=stroke)
+    scene_draw.line(
+        [point(0, 18.6), point(5.2, 12.6), point(8.0, 15.6), point(9.6, 14.0), point(13.5, 18.4)],
         fill=WHITE,
-        width=plus_width,
-    )
-    badge_draw.line(
-        [
-            (badge_cx, badge_cy - plus_length / 2),
-            (badge_cx, badge_cy + plus_length / 2),
-        ],
-        fill=WHITE,
-        width=plus_width,
+        width=stroke,
+        joint="curve",
     )
 
-    icon = Image.alpha_composite(icon, badge)
+    clip = Image.new("L", (CANVAS, CANVAS), 0)
+    tall = frames[0]
+    ImageDraw.Draw(clip).rounded_rectangle(
+        (tall[0] + stroke // 2, tall[1] + stroke // 2, tall[2] - stroke // 2, tall[3] - stroke // 2),
+        radius=max(corner - stroke // 2, 0),
+        fill=255,
+    )
+    icon.paste(scene, (0, 0), Image.composite(scene.getchannel("A"), clip, clip))
+
     return icon.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
 
 

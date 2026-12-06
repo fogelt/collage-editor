@@ -1,6 +1,6 @@
 # Collage Editor
 
-Turn a set of photos into polished A4 collage pages, then export them as
+Turn a photoshoot into polished A4 collage pages, then export them as
 high-resolution images or a customer-ready web gallery.
 
 ## Install
@@ -30,87 +30,95 @@ once.
 ## Quick start
 
 1. Click **Add photos**, or drag photos or a folder onto the window.
-2. The photos are arranged automatically on the active A4 page.
-3. Drag photos to rearrange them, or drag a photo's corners to resize it.
-4. Add more pages when you need them.
-5. Zoom the pages in or out with the buttons above the page strip.
-6. Export the current page, all pages, or a ready-to-send HTML gallery.
+2. The photos are arranged automatically, about ten per A4 page.
+3. Drag a photo onto another photo to swap them, or drag it to an empty spot.
+   Drag a selected photo's corners to resize it.
+4. Type the gallery title (for example the couple's names) and your name or
+   studio in the bottom bar.
+5. Click **Export both** to get a folder with the page images and a
+   ready-to-send HTML gallery.
+
+Every change can be undone with **⌘Z** (Ctrl+Z on Windows and Linux).
 
 ## Pages
 
 The workspace is a horizontal strip of A4 pages. A normal wheel or two-finger
-scroll pans the workspace as usual, and Ctrl + wheel (or a two-finger pinch)
-zooms. Drag the scrollbars to pan, and click a page to make it active.
+scroll pans the workspace, and ⌘/Ctrl + wheel zooms. Click a page
+to make it active.
 
 - **Add page** appends a new page to the right.
-- **Delete page** (trash icon in the page header) removes that page. The last
-  remaining page cannot be deleted.
+- The arrows in a page header move the page left or right.
 - **Sort page** rebuilds that page's automatic masonry layout.
-- **Export page** saves just that page as an image.
-- The toolbar **broom** button clears every page after a confirmation click.
+- **Export page** saves just that page as a JPEG or PNG.
+- The trash icon in a page header deletes the page.
+- The toolbar **broom** clears every page after a confirmation click.
 
-Use Ctrl + mouse wheel, a two-finger pinch, or the zoom controls above the page
-strip to enlarge or shrink the pages. Click the percentage to reset the zoom to
-100%. When the pages are larger than the window, scroll normally or drag the
-scrollbars to pan in both directions.
+Importing onto an empty page spreads the photos across new pages, about ten
+per page. Importing onto a page that already has photos adds
+them to that page: a page that still has its automatic layout re-flows, while
+a page you have arranged by hand keeps every photo where it is and the new
+photos appear near the centre, ready to be placed.
 
-Importing many photos onto an empty page spreads them across new pages
-automatically, using about ten photos per page. Importing onto a page that
-already has photos adds the new photos there.
+The automatic layout keeps every photo uncropped, in its own aspect ratio, and
+uses as much of the page as it can.
 
 ## Arrange photos
 
-- Drag any photo anywhere on its page.
-- Drag a photo onto another page to move it there.
-- Dropping a photo on top of another photo leaves it exactly where you put it.
-- Select a photo, then drag any of its corner handles to resize it.
-- Turn on the **magnet** button to snap a photo's edges to the masonry layout:
-  page margins, neighbouring photo edges, and the gaps between photos. Turn it
-  off for completely free movement.
+You have full manual control; the helpers are there to save time.
+
+- **Swap:** drop a photo on another photo (it lights up green) and the two
+  trade places, each fitted into the other's spot. This works across pages too.
+- **Place freely:** hold **Option** (Alt on Windows and Linux) while dropping
+  to put the photo exactly where you release it, even on top of another.
+- **Resize:** select a photo, then drag a corner handle.
+- **Nudge:** the arrow keys move the selected photo a little; hold Shift for
+  bigger steps.
+- **Stacking:** **Bring to front** and **Send to back** in the toolbar change
+  which overlapping photo is on top.
+- **Remove:** select a photo and press **⌫** (Delete), or use the toolbar
+  trash icon.
+- **Snap:** the **magnet** snaps edges to page margins, neighbouring photos
+  and the gaps between them. Turn it off for completely free movement.
+- A plain click only selects a photo; it never changes the layout.
 
 ## Export
 
-The bottom bar has three export options:
+The bottom bar holds the gallery details and the export buttons.
 
 | Button | What it does |
 | --- | --- |
-| **Export all pages** | Writes one high-resolution image for every page into a folder you choose. |
+| **Export pages** | Writes one high-resolution JPEG (A4 at 300 dpi) per page into a folder you choose. |
 | **Export HTML** | Writes a self-contained `index.html` gallery into a folder you choose. |
-| **Export both** | Creates a `presentation` folder containing every page image plus `index.html`. |
+| **Export both** | Creates a folder named after the gallery title (or `presentation`) with every page image plus `index.html`. An earlier delivery is never overwritten: a new folder such as `Anna & Erik (2)` is created instead. |
 
-Export dialogs start in the folder where your photos are.
+Export dialogs start in the folder where your photos are. After an export, the
+folder button opens the result.
 
 ### The HTML gallery
 
 The exported gallery is designed to be sent to a customer:
 
-- A clean, light editorial layout.
-- Photos zoom subtly when hovered.
+- A clean, light editorial layout with the gallery title and "Photographs by
+  …" at the top, and your name at the bottom. Your name is remembered between
+  sessions; the title is set per delivery.
+- Photos are numbered in reading order, page by page.
 - Click a photo to open a full-screen lightbox.
 - Navigate with the arrow buttons, arrow keys, or a swipe on touch screens.
 - Press `Escape` or click the background to close the lightbox.
 - Open `index.html#photo=5` to link straight to a specific photo.
 
-## Controls
+## Keyboard shortcuts
 
-| Control | Action |
-| --- | --- |
-| **Add photos** | Choose images from disk, or drop photos or a folder on the window. |
-| Page strip | Scroll horizontally, or click a page to make it active. |
-| Zoom controls | Zoom the pages in or out. Click the percentage to reset to 100%. |
-| **Add page** | Add another A4 page. |
-| Delete page | Remove that page from the strip. |
-| Photo tiles | Drag to move. Drag onto another page to move it there. |
-| Corner handles | Resize the selected photo. |
-| **Sort page** | Rebuild that page's masonry layout. |
-| **Export page** | Export that page as a PNG or JPEG. |
-| Magnet | Toggle snapping to the masonry layout. |
-| Page trash | Clear the active page. |
-| Toolbar broom | Clear every page and start over (click twice to confirm). |
-| **Export all pages** | Export every page as an image. |
-| **Export HTML** | Export a self-contained HTML gallery. |
-| **Export both** | Export the page images and gallery together. |
-| Flags | Switch between English and Svenska. |
+| macOS | Windows / Linux | Action |
+| --- | --- | --- |
+| ⌘Z | Ctrl+Z | Undo |
+| ⇧⌘Z | Ctrl+Shift+Z or Ctrl+Y | Redo |
+| ⌫ or Delete | Delete or Backspace | Remove the selected photo |
+| Arrow keys | Arrow keys | Nudge the selected photo (Shift: bigger steps) |
+| Esc | Esc | Clear the selection |
+| Option while dropping | Alt while dropping | Place on top instead of swapping |
+| ⌘+ / ⌘− / ⌘0 | Ctrl++ / Ctrl+− / Ctrl+0 | Zoom in / out / reset |
+| ⌘ + wheel | Ctrl + wheel or pinch | Zoom |
 
 ## Language
 
